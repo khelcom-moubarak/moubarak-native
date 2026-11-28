@@ -1,4 +1,4 @@
-name: Fabriquer l'APK MOUBARAK (v6)
+name: Fabriquer l'APK MOUBARAK (v7)
 
 on:
   workflow_dispatch:
@@ -170,7 +170,7 @@ jobs:
           curl -fsSL https://khm.khelcom-moubarak.workers.dev/icon-maskable-512.png -o icon-maskable.png
           pip install pillow
           python3 - <<'PY'
-          from PIL import Image
+          from PIL import Image, ImageDraw, ImageFont
           import glob
           res = "android/app/src/main/res/"
           leg = Image.open("icon.png").convert("RGBA")
@@ -185,10 +185,57 @@ jobs:
               canvas.paste(fg.resize((v, v), Image.LANCZOS), ((c - v) // 2, (c - v) // 2))
               canvas.save(p + "/ic_launcher_foreground.png")
           open(res + "values/ic_launcher_background.xml", "w").write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0C5D3B</color>\n</resources>\n')
+          import os
           for f in glob.glob(res + "drawable*/splash.png"):
-              w, h = Image.open(f).size
-              bg = Image.new("RGB", (w, h), "#0c5d3b")
-              bg.save(f)
+              os.remove(f)
+          def logo(px):
+              S = 4
+              n = px * S
+              k = n / 100.0
+              im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+              dr = ImageDraw.Draw(im)
+              c = n / 2.0
+              r = 48.5 * k
+              dr.ellipse([c - r, c - r, c + r, c + r], outline=(255, 255, 255, 71), width=max(1, int(1.2 * k)))
+              r = 44 * k
+              dr.ellipse([c - r, c - r, c + r, c + r], fill=(255, 255, 255, 255))
+              pts = [(31 * k, 67 * k), (31 * k, 33 * k), (50 * k, 54 * k), (69 * k, 33 * k), (69 * k, 67 * k)]
+              w8 = int(8.5 * k)
+              dr.line(pts, fill=(12, 93, 59, 255), width=w8, joint="curve")
+              for (x, y) in pts:
+                  dr.ellipse([x - w8 / 2.0, y - w8 / 2.0, x + w8 / 2.0, y + w8 / 2.0], fill=(12, 93, 59, 255))
+              return im.resize((px, px), Image.LANCZOS)
+          def texte(dens):
+              fs = int(20 * dens)
+              fnt = None
+              for fp in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"):
+                  try:
+                      fnt = ImageFont.truetype(fp, fs)
+                      break
+                  except Exception:
+                      pass
+              if fnt is None:
+                  fnt = ImageFont.load_default()
+              S = 1
+              mot = "MOUBARAK"
+              sp = fs * 0.34
+              dm = ImageDraw.Draw(Image.new("RGBA", (10, 10)))
+              lg = [dm.textlength(x, font=fnt) for x in mot]
+              tot = int(sum(lg) + sp * (len(mot) - 1)) + 4
+              im = Image.new("RGBA", (tot, int(fs * 1.4)), (0, 0, 0, 0))
+              dr = ImageDraw.Draw(im)
+              x = 2.0
+              for wl, l in zip(lg, mot):
+                  dr.text((x, fs * 0.1), l, font=fnt, fill=(255, 255, 255, 255))
+                  x += wl + sp
+              return im
+          for nom, dens in {"mdpi": 1.0, "hdpi": 1.5, "xhdpi": 2.0, "xxhdpi": 3.0, "xxxhdpi": 4.0}.items():
+              dd = res + "drawable-" + nom
+              os.makedirs(dd, exist_ok=True)
+              logo(int(115 * dens)).save(dd + "/mk_logo.png")
+              texte(dens).save(dd + "/mk_text.png")
+          os.makedirs(res + "drawable", exist_ok=True)
+          open(res + "drawable/splash.xml", "w").write('<?xml version="1.0" encoding="utf-8"?>\n<layer-list xmlns:android="http://schemas.android.com/apk/res/android">\n    <item><shape android:shape="rectangle"><solid android:color="#0c5d3b"/></shape></item>\n    <item android:top="24dp" android:bottom="48dp"><bitmap android:src="@drawable/mk_logo" android:gravity="center"/></item>\n    <item android:bottom="144dp"><bitmap android:src="@drawable/mk_text" android:gravity="bottom|center_horizontal"/></item>\n</layer-list>\n')
           PY
       - name: Synchroniser
         run: npx cap sync android
@@ -199,6 +246,6 @@ jobs:
           ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: moubarak-apk-v6
+          name: moubarak-apk-v7
           path: android/app/build/outputs/apk/debug/app-debug.apk
           
